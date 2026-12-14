@@ -384,6 +384,9 @@ def analyze(item: Item, con: sqlite3.Connection) -> dict | None:
     except anthropic.APIConnectionError as e:
         print(f"  ! ติดต่อ AI ไม่ได้: {e}")
         return None
+    except Exception as e:  # เช่น ยังไม่ได้ตั้ง ANTHROPIC_API_KEY
+        print(f"  ! เรียก AI ไม่สำเร็จ: {e}")
+        return None
 
     u = r.usage
     in_tok = (u.input_tokens or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0) + \
@@ -549,6 +552,8 @@ def main() -> None:
         print("ส่งสำเร็จ" if ok else "ส่งไม่สำเร็จ")
         return
 
+    if not os.getenv("ANTHROPIC_API_KEY", "").strip():
+        print("! ยังไม่ได้ตั้ง ANTHROPIC_API_KEY (บน GitHub: Settings > Secrets and variables > Actions)")
     con = db()
     if args.once:
         run_cycle(con, args.dry_run)

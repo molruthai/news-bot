@@ -2,11 +2,12 @@ name: AI News Bot
 
 on:
   schedule:
-     - cron: "*/5 * * * *"
+    - cron: "17 * * * *"   # backup: restarts the bot if the loop ever stops
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write   # keepalive commit
+  actions: write    # start the next round
 
 concurrency:
   group: news-bot
@@ -15,7 +16,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -50,8 +51,12 @@ jobs:
           key: news-db-${{ github.run_id }}
           restore-keys: news-db-
 
-      - name: Run bot once
-        run: python news_room.py --once
+      # Check news every 2 minutes for ~5h40m, then hand over to a fresh run (step "Start next round").
+      # GitHub's own schedule is unreliable/slow, so the bot keeps itself going this way.
+      - name: Run bot (loop)
+        env:
+          POLL_SECONDS: ${{ vars.POLL_SECONDS || '120' }}
+        run: timeout 20400 python news_room.py || [ $? -eq 124 ]
 
       - name: Save bot memory
         if: always() && hashFiles('news_room.db') != ''
@@ -60,8 +65,14 @@ jobs:
           path: news_room.db
           key: news-db-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: Start next round
+        if: always() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run news-bot.yml --repo "${{ github.repository }}" --ref main
+
       - name: Keepalive
-        if: github.event_name == 'schedule'
+        if: always()
         run: |
           last=$(git log -1 --format=%ct)
           if [ $(( $(date +%s) - last )) -gt $(( 30 * 86400 )) ]; then
