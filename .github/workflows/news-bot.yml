@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       test:
-        description: "Only test the API key and both webhooks (posts a test message)"
+        description: "Only test the API key (posts nothing)"
         type: boolean
         default: false
 
@@ -60,7 +60,7 @@ jobs:
 
       - name: Test API key and webhooks
         if: ${{ inputs.test }}
-        run: python news_room.py --test-webhook --test-ai
+        run: python news_room.py --test-ai
 
       - name: Restore bot memory
         if: ${{ !inputs.test }}

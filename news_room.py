@@ -1009,6 +1009,8 @@ def main() -> None:
         a = ai_json(con, "ตอบเป็น JSON", "ตอบ ok=true", {"type": "object", "properties": {"ok": {"type": "boolean"}},
                                                         "required": ["ok"], "additionalProperties": False}, 200)
         print("ทดสอบ AI: " + ("ใช้งานได้ ✅" if a else "ใช้งานไม่ได้ ❌"))
+        if not args.test_webhook:
+            return
 
     if args.test_webhook:
         for room, hook in (("VIP", WEBHOOK_VIP), ("ฟรี", WEBHOOK_FREE)):
