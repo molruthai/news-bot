@@ -997,7 +997,16 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--test-webhook", action="store_true")
     ap.add_argument("--test-calendar", action="store_true")
+    ap.add_argument("--test-ai", action="store_true")
     args = ap.parse_args()
+
+    if args.test_ai:
+        check_api_key()
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE ai_calls (ts REAL, model TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL, posted INTEGER)")
+        a = ai_json(con, "ตอบเป็น JSON", "ตอบ ok=true", {"type": "object", "properties": {"ok": {"type": "boolean"}},
+                                                        "required": ["ok"], "additionalProperties": False}, 200)
+        print("ทดสอบ AI: " + ("ใช้งานได้ ✅" if a else "ใช้งานไม่ได้ ❌"))
 
     if args.test_webhook:
         for room, hook in (("VIP", WEBHOOK_VIP), ("ฟรี", WEBHOOK_FREE)):
