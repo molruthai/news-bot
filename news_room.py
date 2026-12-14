@@ -59,6 +59,10 @@ def env(name: str, default: str) -> str:
 
 WEBHOOK_VIP = env("DISCORD_WEBHOOK_VIP", "")                                   # ห้อง #vip-news
 WEBHOOK_FREE = env("DISCORD_WEBHOOK_FREE", "") or env("DISCORD_WEBHOOK_URL", "")  # ห้อง #market-news
+# ถ้าตั้ง DISCORD_BOT_TOKEN + ID ห้อง จะโพสต์ในนามบอทจริง (ชื่อมีสีตามยศ) แทน webhook
+BOT_TOKEN = env("DISCORD_BOT_TOKEN", "")
+VIP_CHANNEL_ID = env("VIP_CHANNEL_ID", "")
+FREE_CHANNEL_ID = env("FREE_CHANNEL_ID", "")
 BOT_NAME = env("BOT_NAME", "")   # เว้นว่าง = ใช้ชื่อและรูปที่ตั้งไว้ใน webhook ของแต่ละห้อง
 MODEL = env("AI_MODEL", "claude-opus-5-5")
 EFFORT = env("AI_EFFORT", "low")
@@ -696,13 +700,19 @@ def post_discord(webhook: str, e: dict, mention: bool = False, dry_run: bool = F
         return False
     allowed = {"parse": ["everyone"]} if content in ("@everyone", "@here") else {"parse": []}
     payload = {"content": content, "embeds": [e], "allowed_mentions": allowed}
-    if BOT_NAME:
-        payload["username"] = BOT_NAME
+    headers = {}
+    if webhook.startswith("bot:"):  # บอทจริง
+        url = f"https://discord.com/api/v10/channels/{webhook[4:]}/messages"
+        headers = {"Authorization": f"Bot {BOT_TOKEN}", "User-Agent": "DiscordBot (news-room-bot, 1.0)"}
+    else:
+        url = webhook
+        if BOT_NAME:
+            payload["username"] = BOT_NAME
     try:
-        r = requests.post(webhook, json=payload, timeout=20)
+        r = requests.post(url, json=payload, headers=headers, timeout=20)
         if r.status_code == 429:
             time.sleep(float(r.json().get("retry_after", 2)))
-            r = requests.post(webhook, json=payload, timeout=20)
+            r = requests.post(url, json=payload, headers=headers, timeout=20)
     except requests.RequestException as ex:
         print(f"  ! Discord: {ex}")
         return False
@@ -712,8 +722,16 @@ def post_discord(webhook: str, e: dict, mention: bool = False, dry_run: bool = F
     return True
 
 
+def target(room: str) -> str:
+    """ปลายทางของห้อง: "bot:<channel id>" ถ้าใช้บอทจริง ไม่งั้นเป็น webhook URL"""
+    ch = VIP_CHANNEL_ID if room == "vip" else FREE_CHANNEL_ID
+    if BOT_TOKEN and ch:
+        return "bot:" + ch
+    return WEBHOOK_VIP if room == "vip" else WEBHOOK_FREE
+
+
 def send(con: sqlite3.Connection, room: str, kind: str, e: dict, mention: bool, dry_run: bool) -> bool:
-    ok = post_discord(WEBHOOK_VIP if room == "vip" else WEBHOOK_FREE, e, mention, dry_run, room)
+    ok = post_discord(target(room), e, mention, dry_run, room)
     if ok:
         con.execute("INSERT INTO posts VALUES (?,?,?,?)", (room, time.time(), kind, e.get("title", "")))
         con.commit()
@@ -744,7 +762,7 @@ def free_embed(headline: str, summary: str, a: dict, vip_ts: float) -> dict:
 
 
 def queue_free(con: sqlite3.Connection, key: str, e: dict, vip_ts: float) -> None:
-    if not WEBHOOK_FREE:
+    if not target("free"):
         return
     con.execute("INSERT OR IGNORE INTO free_queue VALUES (?,?,?,?)",
                 (key, vip_ts + FREE_DELAY_MIN * 60, vip_ts, json.dumps(e, ensure_ascii=False)))
@@ -801,7 +819,7 @@ def do_morning_calendar(con: sqlite3.Connection, now: datetime, dry_run: bool) -
     vip_desc = calendar_lines(vip_evs) or "วันนี้ไม่มีตัวเลขเศรษฐกิจสำคัญ"
     send(con, "vip", "calendar", embed(title, vip_desc + "\n\n⏰ ข่าว 🔴 จะมีแจ้งเตือนล่วงหน้า 15 นาที",
                                        COLOR_GREY), False, dry_run)
-    if WEBHOOK_FREE:
+    if target("free"):
         free_desc = calendar_lines(free_evs) or "วันนี้ไม่มีข่าวเศรษฐกิจแรง"
         send(con, "free", "calendar", embed(title, free_desc, COLOR_GREY,
                                             "🔒 ห้อง VIP ได้รับการแจ้งเตือนก่อนข่าวออก 15 นาที และผลวิเคราะห์ทันทีหลังประกาศ"),
@@ -936,7 +954,7 @@ def do_news(con: sqlite3.Connection, dry_run: bool) -> None:
 
 
 def do_free_queue(con: sqlite3.Connection, dry_run: bool) -> None:
-    if not WEBHOOK_FREE and not dry_run:
+    if not target("free") and not dry_run:
         return
     now = time.time()
     rows = con.execute("SELECT key, ready_ts, vip_ts, payload FROM free_queue ORDER BY vip_ts").fetchall()
@@ -1013,7 +1031,7 @@ def main() -> None:
             return
 
     if args.test_webhook:
-        for room, hook in (("VIP", WEBHOOK_VIP), ("ฟรี", WEBHOOK_FREE)):
+        for room, hook in (("VIP", target("vip")), ("ฟรี", target("free"))):
             if not hook:
                 print(f"ห้อง{room}: ยังไม่ได้ตั้ง webhook")
                 continue
@@ -1028,9 +1046,10 @@ def main() -> None:
         print(calendar_lines(evs) or "ไม่พบรายการ")
         return
     check_api_key()
-    if not WEBHOOK_VIP:
+    print("โพสต์ผ่าน: " + ("บอทจริง" if BOT_TOKEN and VIP_CHANNEL_ID else "webhook"))
+    if not target("vip"):
         print("! ยังไม่ได้ตั้ง DISCORD_WEBHOOK_VIP ห้อง VIP (และข่าวในห้องฟรี) จะยังไม่โพสต์")
-    if not WEBHOOK_FREE:
+    if not target("free"):
         print("! ยังไม่ได้ตั้ง DISCORD_WEBHOOK_FREE ห้องฟรีจะยังไม่โพสต์")
     if args.once:
         run_cycle(con, args.dry_run)

@@ -28,6 +28,10 @@ jobs:
       # Free room (#market-news): DISCORD_WEBHOOK_FREE, or the original DISCORD_WEBHOOK_URL
       DISCORD_WEBHOOK_VIP: ${{ secrets.DISCORD_WEBHOOK_VIP }}
       DISCORD_WEBHOOK_FREE: ${{ secrets.DISCORD_WEBHOOK_FREE || secrets.DISCORD_WEBHOOK_URL }}
+      # Optional real bot (coloured name via its role): secret DISCORD_BOT_TOKEN + variables VIP_CHANNEL_ID / FREE_CHANNEL_ID
+      DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+      VIP_CHANNEL_ID: ${{ vars.VIP_CHANNEL_ID }}
+      FREE_CHANNEL_ID: ${{ vars.FREE_CHANNEL_ID }}
       # Optional settings: Settings > Secrets and variables > Actions > Variables
       BOT_NAME: ${{ vars.BOT_NAME }}   # empty = use each webhook's own name/avatar
       AI_MODEL: ${{ vars.AI_MODEL || 'claude-opus-5-5' }}
