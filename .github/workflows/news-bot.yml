@@ -1,0 +1,74 @@
+name: AI News Bot
+
+on:
+  schedule:
+    - cron: "2-59/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: news-bot
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      AI_MODEL: ${{ vars.AI_MODEL || 'claude-opus-5-5' }}
+      AI_EFFORT: ${{ vars.AI_EFFORT || 'low' }}
+      MARKETS: ${{ vars.MARKETS || 'gold,us_stocks,thai_stocks' }}
+      MIN_SCORE: ${{ vars.MIN_SCORE || '7' }}
+      MAX_AGE_MIN: ${{ vars.MAX_AGE_MIN || '90' }}
+      MAX_POSTS_PER_HOUR: ${{ vars.MAX_POSTS_PER_HOUR || '1' }}
+      MAX_POSTS_PER_DAY: ${{ vars.MAX_POSTS_PER_DAY || '5' }}
+      HIGH_ONLY_SLOTS: ${{ vars.HIGH_ONLY_SLOTS || '2' }}
+      MAX_AI_CALLS_PER_DAY: ${{ vars.MAX_AI_CALLS_PER_DAY || '12' }}
+      MAX_USD_PER_DAY: ${{ vars.MAX_USD_PER_DAY || '0.50' }}
+      ACTIVE_HOURS: ${{ vars.ACTIVE_HOURS || '06-23' }}
+      MENTION: ${{ vars.MENTION || '@everyone' }}
+      DB_PATH: news_room.db
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Restore bot memory
+        uses: actions/cache/restore@v4
+        with:
+          path: news_room.db
+          key: news-db-${{ github.run_id }}
+          restore-keys: news-db-
+
+      - name: Run bot once
+        run: python news_room.py --once
+
+      - name: Save bot memory
+        if: always() && hashFiles('news_room.db') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: news_room.db
+          key: news-db-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keepalive
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 30 * 86400 )) ]; then
+            date -u +%FT%TZ > .keepalive
+            git config user.name "github-actions[bot]"
+            git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+            git add .keepalive
+            git commit -m "keepalive"
+            git push
+          fi
