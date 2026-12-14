@@ -19,19 +19,27 @@ jobs:
     timeout-minutes: 355
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      # VIP room: DISCORD_WEBHOOK_VIP (falls back to the old DISCORD_WEBHOOK_URL)
+      DISCORD_WEBHOOK_VIP: ${{ secrets.DISCORD_WEBHOOK_VIP || secrets.DISCORD_WEBHOOK_URL }}
+      DISCORD_WEBHOOK_FREE: ${{ secrets.DISCORD_WEBHOOK_FREE }}
+      # Optional settings: Settings > Secrets and variables > Actions > Variables
+      BOT_NAME: ${{ vars.BOT_NAME || 'MidasAI News' }}
       AI_MODEL: ${{ vars.AI_MODEL || 'claude-opus-5-5' }}
       AI_EFFORT: ${{ vars.AI_EFFORT || 'low' }}
-      MARKETS: ${{ vars.MARKETS || 'gold,us_stocks,thai_stocks' }}
-      MIN_SCORE: ${{ vars.MIN_SCORE || '7' }}
+      MARKETS: ${{ vars.MARKETS || 'gold,forex,crypto' }}
+      MIN_SCORE: ${{ vars.MIN_SCORE || '6' }}
       MAX_AGE_MIN: ${{ vars.MAX_AGE_MIN || '90' }}
-      MAX_POSTS_PER_HOUR: ${{ vars.MAX_POSTS_PER_HOUR || '1' }}
-      MAX_POSTS_PER_DAY: ${{ vars.MAX_POSTS_PER_DAY || '5' }}
-      HIGH_ONLY_SLOTS: ${{ vars.HIGH_ONLY_SLOTS || '2' }}
-      MAX_AI_CALLS_PER_DAY: ${{ vars.MAX_AI_CALLS_PER_DAY || '12' }}
-      MAX_USD_PER_DAY: ${{ vars.MAX_USD_PER_DAY || '0.50' }}
-      ACTIVE_HOURS: ${{ vars.ACTIVE_HOURS || '06-23' }}
+      MAX_AI_CALLS_PER_DAY: ${{ vars.MAX_AI_CALLS_PER_DAY || '30' }}
+      MAX_USD_PER_DAY: ${{ vars.MAX_USD_PER_DAY || '1.00' }}
+      VIP_MAX_POSTS_PER_DAY: ${{ vars.VIP_MAX_POSTS_PER_DAY || '20' }}
+      VIP_ACTIVE_HOURS: ${{ vars.VIP_ACTIVE_HOURS || '00-24' }}
+      FREE_MAX_POSTS_PER_DAY: ${{ vars.FREE_MAX_POSTS_PER_DAY || '3' }}
+      FREE_MIN_GAP_MIN: ${{ vars.FREE_MIN_GAP_MIN || '120' }}
+      FREE_ACTIVE_HOURS: ${{ vars.FREE_ACTIVE_HOURS || '06-22' }}
+      FREE_DELAY_MIN: ${{ vars.FREE_DELAY_MIN || '15' }}
+      CAL_CURRENCIES: ${{ vars.CAL_CURRENCIES || 'USD,EUR,GBP,JPY,CNY' }}
       MENTION: ${{ vars.MENTION || '@everyone' }}
+      POLL_SECONDS: ${{ vars.POLL_SECONDS || '120' }}
       DB_PATH: news_room.db
       PYTHONUNBUFFERED: "1"
     steps:
@@ -51,11 +59,9 @@ jobs:
           key: news-db-${{ github.run_id }}
           restore-keys: news-db-
 
-      # Check news every 2 minutes for ~5h40m, then hand over to a fresh run (step "Start next round").
-      # GitHub's own schedule is unreliable/slow, so the bot keeps itself going this way.
+      # Check news every 2 minutes for ~5h40m, then hand over to a fresh run ("Start next round").
+      # GitHub's own schedule never fired for this repo, so the bot keeps itself going this way.
       - name: Run bot (loop)
-        env:
-          POLL_SECONDS: ${{ vars.POLL_SECONDS || '120' }}
         run: timeout 20400 python news_room.py || [ $? -eq 124 ]
 
       - name: Save bot memory
@@ -71,6 +77,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run news-bot.yml --repo "${{ github.repository }}" --ref main
 
+      # GitHub disables workflows in public repos after 60 days without activity:
+      # commit a tiny .keepalive file once a month.
       - name: Keepalive
         if: always()
         run: |
