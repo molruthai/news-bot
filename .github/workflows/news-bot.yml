@@ -29,7 +29,7 @@ jobs:
       DISCORD_WEBHOOK_VIP: ${{ secrets.DISCORD_WEBHOOK_VIP }}
       DISCORD_WEBHOOK_FREE: ${{ secrets.DISCORD_WEBHOOK_FREE || secrets.DISCORD_WEBHOOK_URL }}
       # Optional settings: Settings > Secrets and variables > Actions > Variables
-      BOT_NAME: ${{ vars.BOT_NAME || 'MidasAI News' }}
+      BOT_NAME: ${{ vars.BOT_NAME }}   # empty = use each webhook's own name/avatar
       AI_MODEL: ${{ vars.AI_MODEL || 'claude-opus-5-5' }}
       AI_EFFORT: ${{ vars.AI_EFFORT || 'low' }}
       MARKETS: ${{ vars.MARKETS || 'gold,forex,crypto' }}

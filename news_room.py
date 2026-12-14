@@ -59,7 +59,7 @@ def env(name: str, default: str) -> str:
 
 WEBHOOK_VIP = env("DISCORD_WEBHOOK_VIP", "")                                   # ห้อง #vip-news
 WEBHOOK_FREE = env("DISCORD_WEBHOOK_FREE", "") or env("DISCORD_WEBHOOK_URL", "")  # ห้อง #market-news
-BOT_NAME = env("BOT_NAME", "MidasAI News")
+BOT_NAME = env("BOT_NAME", "")   # เว้นว่าง = ใช้ชื่อและรูปที่ตั้งไว้ใน webhook ของแต่ละห้อง
 MODEL = env("AI_MODEL", "claude-opus-5-5")
 EFFORT = env("AI_EFFORT", "low")
 POLL_SECONDS = int(env("POLL_SECONDS", "120"))
@@ -454,7 +454,7 @@ MARKET_GUIDE = {
     "thai_stocks": "thai_stocks = หุ้นไทย ดัชนี SET (ปัจจัยหลัก: กนง./ธปท. เงินบาท ฟันด์โฟลว์ต่างชาติ งบบริษัทไทย การเมือง และ Fed)",
 }
 
-BASE_RULES = f"""คุณคือ "Mochi" นักวิเคราะห์ข่าวของ {BOT_NAME} ห้อง Discord ชุมชนเทรดเดอร์ไทย
+BASE_RULES = f"""คุณคือ "Mochi" นักวิเคราะห์ข่าวของห้อง Discord ชุมชนเทรดเดอร์ไทย
 
 ตลาดที่ติดตาม:
 {chr(10).join("- " + MARKET_GUIDE[m] for m in ENABLED_MARKETS)}
@@ -695,7 +695,9 @@ def post_discord(webhook: str, e: dict, mention: bool = False, dry_run: bool = F
         print(f"  ! ยังไม่ได้ตั้ง webhook ห้อง {room}")
         return False
     allowed = {"parse": ["everyone"]} if content in ("@everyone", "@here") else {"parse": []}
-    payload = {"username": BOT_NAME, "content": content, "embeds": [e], "allowed_mentions": allowed}
+    payload = {"content": content, "embeds": [e], "allowed_mentions": allowed}
+    if BOT_NAME:
+        payload["username"] = BOT_NAME
     try:
         r = requests.post(webhook, json=payload, timeout=20)
         if r.status_code == 429:
@@ -1013,7 +1015,7 @@ def main() -> None:
             if not hook:
                 print(f"ห้อง{room}: ยังไม่ได้ตั้ง webhook")
                 continue
-            ok = post_discord(hook, embed(f"✅ ทดสอบ {BOT_NAME}", f"เชื่อมต่อห้อง{room}สำเร็จ", COLOR_GREY), room=room)
+            ok = post_discord(hook, embed("✅ ทดสอบบอทข่าว", f"เชื่อมต่อห้อง{room}สำเร็จ", COLOR_GREY), room=room)
             print(f"ห้อง{room}: {'ส่งสำเร็จ' if ok else 'ส่งไม่สำเร็จ'}")
         return
 
