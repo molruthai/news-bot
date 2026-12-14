@@ -8,9 +8,9 @@ MidasAI News — บอทข่าว AI สำหรับ 2 ห้อง Disc
   - หลังประกาศ: ตัวเลขจริงเทียบคาดการณ์ + เหตุผลที่ตลาดตอบสนอง
   - ปฏิทินเศรษฐกิจตอนเช้า, มุมมองรายวัน (และรายสัปดาห์ทุกวันจันทร์)
 
-ห้องฟรี (DISCORD_WEBHOOK_FREE — เว้นว่างได้ถ้ายังไม่ใช้)
-  - เฉพาะข่าวแรง 🔴 ไม่เกิน 3 โพสต์/วัน ช่วง 06:00-22:00 ห่างกันอย่างน้อย 2 ชม.
-  - สรุปสั้น + ทิศทาง USD/ทอง/BTC และบอกว่า VIP ได้รับข่าวนี้ตั้งแต่กี่โมง
+ห้องฟรี (DISCORD_WEBHOOK_FREE หรือ DISCORD_WEBHOOK_URL)
+  - ข่าวเดียวกับ VIP แต่แบบสั้น (สรุป 1-2 ประโยค + ทิศทาง USD/ทอง/BTC) ช้ากว่า VIP 15 นาที
+  - บอกว่า VIP ได้รับข่าวนี้ตั้งแต่กี่โมง (ใช้คำตอบ AI เดียวกับ VIP ไม่เสียค่า AI เพิ่ม)
   - ปฏิทินข่าวแรงของวันตอน 06:00
 
 ทั้งสองห้องไม่ให้จุดเข้า TP/SL หรือผลกำไรขาดทุน
@@ -75,9 +75,9 @@ MENTION = env("MENTION", "@everyone")               # ใช้เฉพาะ�
 
 VIP_MAX_POSTS_PER_DAY = int(env("VIP_MAX_POSTS_PER_DAY", "20"))
 VIP_ACTIVE_HOURS = env("VIP_ACTIVE_HOURS", "00-24")
-FREE_MAX_POSTS_PER_DAY = int(env("FREE_MAX_POSTS_PER_DAY", "3"))
-FREE_MIN_GAP_MIN = int(env("FREE_MIN_GAP_MIN", "120"))
-FREE_ACTIVE_HOURS = env("FREE_ACTIVE_HOURS", "06-22")
+FREE_MAX_POSTS_PER_DAY = int(env("FREE_MAX_POSTS_PER_DAY", "20"))
+FREE_MIN_GAP_MIN = int(env("FREE_MIN_GAP_MIN", "0"))
+FREE_ACTIVE_HOURS = env("FREE_ACTIVE_HOURS", "00-24")
 FREE_DELAY_MIN = int(env("FREE_DELAY_MIN", "15"))   # ห้องฟรีได้ข่าวช้ากว่า VIP กี่นาที
 
 CALENDAR_URL = env("CALENDAR_URL", "https://nfs.faireconomy.media/ff_calendar_thisweek.json")
@@ -753,17 +753,18 @@ def vip_news_embed(a: dict, item: Item) -> dict:
                  f"ที่มา: {item.source} · {date_th(pub)}", item.link)
 
 
-def free_embed(headline: str, summary: str, a: dict, vip_ts: float) -> dict:
+def free_embed(headline: str, summary: str, a: dict, vip_ts: float, impact: str = "high") -> dict:
     vip_time = datetime.fromtimestamp(vip_ts, BKK).strftime("%H:%M")
-    desc = join("🔴 ข่าวแรง", summary, direction_line(a))
-    return embed(headline, desc, COLOR_BLUE,
+    desc = join(IMPACT_LABEL.get(impact, ""), summary, direction_line(a))
+    return embed(headline, desc, IMPACT_COLOR.get(impact, COLOR_GREY),
                  f"🔒 สมาชิก VIP ได้รับข่าวนี้ตั้งแต่ {vip_time} น. พร้อมบทวิเคราะห์เชิงลึก "
                  f"ระดับที่ต้องจับตา และการแจ้งเตือนก่อนข่าวออก")
 
 
-def queue_free(con: sqlite3.Connection, key: str, e: dict, vip_ts: float) -> None:
+def queue_free(con: sqlite3.Connection, key: str, e: dict, vip_ts: float, mention: bool = True) -> None:
     if not target("free"):
         return
+    e = dict(e, _mention=mention)
     con.execute("INSERT OR IGNORE INTO free_queue VALUES (?,?,?,?)",
                 (key, vip_ts + FREE_DELAY_MIN * 60, vip_ts, json.dumps(e, ensure_ascii=False)))
     con.commit()
@@ -948,9 +949,9 @@ def do_news(con: sqlite3.Connection, dry_run: bool) -> None:
         ok = send(con, "vip", "news", vip_news_embed(a, item), high, dry_run)
         remember(item, con, "posted" if ok else "post_failed")
         con.commit()
-        if ok and high:
+        if ok:  # ห้องฟรีได้ข่าวเดียวกันแบบสั้น (ใช้คำตอบ AI เดิม ไม่เสียค่า AI เพิ่ม)
             queue_free(con, item.key, free_embed(f"{a['headline_emoji']} {a['headline_th']}",
-                                                 a["free_summary_th"], a, vip_ts), vip_ts)
+                                                 a["free_summary_th"], a, vip_ts, a["impact_level"]), vip_ts, high)
 
 
 def do_free_queue(con: sqlite3.Connection, dry_run: bool) -> None:
@@ -970,10 +971,10 @@ def do_free_queue(con: sqlite3.Connection, dry_run: bool) -> None:
         if not in_hours(FREE_ACTIVE_HOURS) or now - last_free_news_ts(con) < FREE_MIN_GAP_MIN * 60:
             break  # รอรอบหน้า
         e = json.loads(payload)
+        mention = e.pop("_mention", True)
         kind = "result" if key.startswith("event:") else "news"
         con.execute("DELETE FROM free_queue WHERE key=?", (key,))
-        send(con, "free", kind, e, True, dry_run)
-        break  # ส่งทีละข่าว
+        send(con, "free", kind, e, mention, dry_run)
     con.commit()
 
 

@@ -43,9 +43,9 @@ jobs:
       MAX_USD_PER_DAY: ${{ vars.MAX_USD_PER_DAY || '1.00' }}
       VIP_MAX_POSTS_PER_DAY: ${{ vars.VIP_MAX_POSTS_PER_DAY || '20' }}
       VIP_ACTIVE_HOURS: ${{ vars.VIP_ACTIVE_HOURS || '00-24' }}
-      FREE_MAX_POSTS_PER_DAY: ${{ vars.FREE_MAX_POSTS_PER_DAY || '3' }}
-      FREE_MIN_GAP_MIN: ${{ vars.FREE_MIN_GAP_MIN || '120' }}
-      FREE_ACTIVE_HOURS: ${{ vars.FREE_ACTIVE_HOURS || '06-22' }}
+      FREE_MAX_POSTS_PER_DAY: ${{ vars.FREE_MAX_POSTS_PER_DAY || '20' }}
+      FREE_MIN_GAP_MIN: ${{ vars.FREE_MIN_GAP_MIN || '0' }}
+      FREE_ACTIVE_HOURS: ${{ vars.FREE_ACTIVE_HOURS || '00-24' }}
       FREE_DELAY_MIN: ${{ vars.FREE_DELAY_MIN || '15' }}
       CAL_CURRENCIES: ${{ vars.CAL_CURRENCIES || 'USD,EUR,GBP,JPY,CNY' }}
       MENTION: ${{ vars.MENTION || '@everyone' }}
