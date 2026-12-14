@@ -19,9 +19,10 @@ jobs:
     timeout-minutes: 355
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      # VIP room: DISCORD_WEBHOOK_VIP (falls back to the old DISCORD_WEBHOOK_URL)
-      DISCORD_WEBHOOK_VIP: ${{ secrets.DISCORD_WEBHOOK_VIP || secrets.DISCORD_WEBHOOK_URL }}
-      DISCORD_WEBHOOK_FREE: ${{ secrets.DISCORD_WEBHOOK_FREE }}
+      # VIP room (#vip-news): DISCORD_WEBHOOK_VIP
+      # Free room (#market-news): DISCORD_WEBHOOK_FREE, or the original DISCORD_WEBHOOK_URL
+      DISCORD_WEBHOOK_VIP: ${{ secrets.DISCORD_WEBHOOK_VIP }}
+      DISCORD_WEBHOOK_FREE: ${{ secrets.DISCORD_WEBHOOK_FREE || secrets.DISCORD_WEBHOOK_URL }}
       # Optional settings: Settings > Secrets and variables > Actions > Variables
       BOT_NAME: ${{ vars.BOT_NAME || 'MidasAI News' }}
       AI_MODEL: ${{ vars.AI_MODEL || 'claude-opus-5-5' }}
@@ -72,7 +73,7 @@ jobs:
           key: news-db-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Start next round
-        if: always() && github.ref == 'refs/heads/main'
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run news-bot.yml --repo "${{ github.repository }}" --ref main

@@ -57,8 +57,8 @@ def env(name: str, default: str) -> str:
     return (os.getenv(name) or default).strip()
 
 
-WEBHOOK_VIP = env("DISCORD_WEBHOOK_VIP", "") or env("DISCORD_WEBHOOK_URL", "")
-WEBHOOK_FREE = env("DISCORD_WEBHOOK_FREE", "")
+WEBHOOK_VIP = env("DISCORD_WEBHOOK_VIP", "")                                   # ห้อง #vip-news
+WEBHOOK_FREE = env("DISCORD_WEBHOOK_FREE", "") or env("DISCORD_WEBHOOK_URL", "")  # ห้อง #market-news
 BOT_NAME = env("BOT_NAME", "MidasAI News")
 MODEL = env("AI_MODEL", "claude-opus-5-5")
 EFFORT = env("AI_EFFORT", "low")
@@ -996,6 +996,8 @@ def main() -> None:
         return
     if not os.getenv("ANTHROPIC_API_KEY", "").strip():
         print("! ยังไม่ได้ตั้ง ANTHROPIC_API_KEY (บน GitHub: Settings > Secrets and variables > Actions)")
+    if not WEBHOOK_VIP:
+        print("! ยังไม่ได้ตั้ง DISCORD_WEBHOOK_VIP ห้อง VIP (และข่าวในห้องฟรี) จะยังไม่โพสต์")
     if not WEBHOOK_FREE:
         print("! ยังไม่ได้ตั้ง DISCORD_WEBHOOK_FREE ห้องฟรีจะยังไม่โพสต์")
     if args.once:
