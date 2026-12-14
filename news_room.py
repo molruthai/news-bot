@@ -565,6 +565,26 @@ OUTLOOK_SCHEMA = {
 _client = None
 
 
+def check_api_key() -> None:
+    """ตัดช่องว่าง/ขึ้นบรรทัดใหม่/เครื่องหมายคำพูดที่ติดมาตอนก๊อปวาง และบอกปัญหาที่เห็นได้ (ไม่แสดงตัวรหัส)"""
+    raw = os.getenv("ANTHROPIC_API_KEY", "")
+    key = raw.strip().strip('"').strip("'").strip()
+    if key.startswith("ANTHROPIC_API_KEY="):
+        key = key.split("=", 1)[1].strip()
+    if not key:
+        print("! ยังไม่ได้ตั้ง ANTHROPIC_API_KEY (บน GitHub: Settings > Secrets and variables > Actions)")
+        return
+    os.environ["ANTHROPIC_API_KEY"] = key
+    if key != raw:
+        print("  (ตัดช่องว่าง/อักขระเกินที่ติดมากับ ANTHROPIC_API_KEY ให้แล้ว)")
+    if not key.isascii() or any(c.isspace() for c in key):
+        print("! ANTHROPIC_API_KEY มีตัวอักษรแปลก ๆ หรือช่องว่างอยู่ข้างใน ให้ก๊อปรหัสมาใหม่")
+    elif not key.startswith("sk-ant-"):
+        print("! ANTHROPIC_API_KEY ไม่ได้ขึ้นต้นด้วย sk-ant- อาจก๊อปมาผิด")
+    else:
+        print(f"  ANTHROPIC_API_KEY รูปแบบถูกต้อง (ยาว {len(key)} ตัวอักษร)")
+
+
 def ai_budget_ok(con: sqlite3.Connection) -> bool:
     calls, usd = con.execute("SELECT COUNT(*), COALESCE(SUM(usd),0) FROM ai_calls WHERE ts>?",
                              (day_start(),)).fetchone()
@@ -994,8 +1014,7 @@ def main() -> None:
         evs = events_between(con, time.time() - 3600, time.time() + 7 * 86400, ("high", "medium"))
         print(calendar_lines(evs) or "ไม่พบรายการ")
         return
-    if not os.getenv("ANTHROPIC_API_KEY", "").strip():
-        print("! ยังไม่ได้ตั้ง ANTHROPIC_API_KEY (บน GitHub: Settings > Secrets and variables > Actions)")
+    check_api_key()
     if not WEBHOOK_VIP:
         print("! ยังไม่ได้ตั้ง DISCORD_WEBHOOK_VIP ห้อง VIP (และข่าวในห้องฟรี) จะยังไม่โพสต์")
     if not WEBHOOK_FREE:
