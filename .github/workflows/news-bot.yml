@@ -41,6 +41,7 @@ jobs:
       MAX_AGE_MIN: ${{ vars.MAX_AGE_MIN || '90' }}
       MAX_AI_CALLS_PER_DAY: ${{ vars.MAX_AI_CALLS_PER_DAY || '30' }}
       MAX_USD_PER_DAY: ${{ vars.MAX_USD_PER_DAY || '1.00' }}
+      BUDGET_RESET_AT: ${{ vars.BUDGET_RESET_AT || '1797321900' }}
       MAX_NEWS_AI_PER_HOUR: ${{ vars.MAX_NEWS_AI_PER_HOUR || '2' }}
       RESERVED_AI_CALLS: ${{ vars.RESERVED_AI_CALLS || '6' }}
       VIP_MAX_POSTS_PER_DAY: ${{ vars.VIP_MAX_POSTS_PER_DAY || '20' }}

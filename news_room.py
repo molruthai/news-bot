@@ -594,7 +594,7 @@ def check_api_key() -> None:
 
 def ai_budget_ok(con: sqlite3.Connection, for_news: bool = False) -> bool:
     calls, usd = con.execute("SELECT COUNT(*), COALESCE(SUM(usd),0) FROM ai_calls WHERE ts>?",
-                             (day_start(),)).fetchone()
+                             (budget_start(),)).fetchone()
     if not for_news:
         return calls < MAX_AI_CALLS_PER_DAY and usd < MAX_USD_PER_DAY
     per_call = usd / calls if calls else 0.03
@@ -787,6 +787,12 @@ def queue_free(con: sqlite3.Connection, key: str, e: dict, vip_ts: float, mentio
 def day_start(now: datetime | None = None) -> float:
     now = (now or datetime.now(BKK)).astimezone(BKK)
     return now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+def budget_start() -> float:
+    """Start of today's AI budget; BUDGET_RESET_AT (unix time) restarts it once."""
+    reset = float(env("BUDGET_RESET_AT", "0") or 0)
+    return max(day_start(), reset)
 
 
 def in_hours(spec: str, now: datetime | None = None) -> bool:
