@@ -34,7 +34,7 @@ jobs:
       FREE_CHANNEL_ID: ${{ vars.FREE_CHANNEL_ID }}
       # Optional settings: Settings > Secrets and variables > Actions > Variables
       BOT_NAME: ${{ vars.BOT_NAME }}   # empty = use each webhook's own name/avatar
-      AI_MODEL: ${{ vars.AI_MODEL || 'claude-opus-5-5' }}
+      AI_MODEL: ${{ vars.AI_MODEL || 'claude-sonnet-5-5' }}
       AI_EFFORT: ${{ vars.AI_EFFORT || 'low' }}
       MARKETS: ${{ vars.MARKETS || 'gold,forex,crypto' }}
       MIN_SCORE: ${{ vars.MIN_SCORE || '7' }}

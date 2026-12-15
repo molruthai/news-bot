@@ -64,7 +64,7 @@ BOT_TOKEN = env("DISCORD_BOT_TOKEN", "")
 VIP_CHANNEL_ID = env("VIP_CHANNEL_ID", "")
 FREE_CHANNEL_ID = env("FREE_CHANNEL_ID", "")
 BOT_NAME = env("BOT_NAME", "")   # เว้นว่าง = ใช้ชื่อและรูปที่ตั้งไว้ใน webhook ของแต่ละห้อง
-MODEL = env("AI_MODEL", "claude-opus-5-5")
+MODEL = env("AI_MODEL", "claude-sonnet-5-5")
 EFFORT = env("AI_EFFORT", "low")
 POLL_SECONDS = int(env("POLL_SECONDS", "120"))
 MIN_SCORE = int(env("MIN_SCORE", "7"))              # คะแนนขั้นต่ำก่อนส่งให้ AI
