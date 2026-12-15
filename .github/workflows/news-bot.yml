@@ -37,10 +37,12 @@ jobs:
       AI_MODEL: ${{ vars.AI_MODEL || 'claude-opus-5-5' }}
       AI_EFFORT: ${{ vars.AI_EFFORT || 'low' }}
       MARKETS: ${{ vars.MARKETS || 'gold,forex,crypto' }}
-      MIN_SCORE: ${{ vars.MIN_SCORE || '6' }}
+      MIN_SCORE: ${{ vars.MIN_SCORE || '7' }}
       MAX_AGE_MIN: ${{ vars.MAX_AGE_MIN || '90' }}
       MAX_AI_CALLS_PER_DAY: ${{ vars.MAX_AI_CALLS_PER_DAY || '30' }}
       MAX_USD_PER_DAY: ${{ vars.MAX_USD_PER_DAY || '1.00' }}
+      MAX_NEWS_AI_PER_HOUR: ${{ vars.MAX_NEWS_AI_PER_HOUR || '2' }}
+      RESERVED_AI_CALLS: ${{ vars.RESERVED_AI_CALLS || '6' }}
       VIP_MAX_POSTS_PER_DAY: ${{ vars.VIP_MAX_POSTS_PER_DAY || '20' }}
       VIP_ACTIVE_HOURS: ${{ vars.VIP_ACTIVE_HOURS || '00-24' }}
       FREE_MAX_POSTS_PER_DAY: ${{ vars.FREE_MAX_POSTS_PER_DAY || '20' }}

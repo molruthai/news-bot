@@ -67,10 +67,13 @@ BOT_NAME = env("BOT_NAME", "")   # เว้นว่าง = ใช้ชื่
 MODEL = env("AI_MODEL", "claude-opus-5-5")
 EFFORT = env("AI_EFFORT", "low")
 POLL_SECONDS = int(env("POLL_SECONDS", "120"))
-MIN_SCORE = int(env("MIN_SCORE", "6"))              # คะแนนขั้นต่ำก่อนส่งให้ AI
+MIN_SCORE = int(env("MIN_SCORE", "7"))              # คะแนนขั้นต่ำก่อนส่งให้ AI
 MAX_AGE_MIN = int(env("MAX_AGE_MIN", "90"))         # ข่าวเก่ากว่านี้ไม่วิเคราะห์
 MAX_AI_CALLS_PER_DAY = int(env("MAX_AI_CALLS_PER_DAY", "30"))
 MAX_USD_PER_DAY = float(env("MAX_USD_PER_DAY", "1.00"))
+# กระจายงบทั้งวัน: ข่าวทั่วไปเรียก AI ได้ไม่เกินชั่วโมงละ N ครั้ง และเก็บงบส่วนท้ายไว้ให้ข่าวเศรษฐกิจ/มุมมองตลาด
+MAX_NEWS_AI_PER_HOUR = int(env("MAX_NEWS_AI_PER_HOUR", "2"))
+RESERVED_AI_CALLS = int(env("RESERVED_AI_CALLS", "6"))
 MENTION = env("MENTION", "@everyone")               # ใช้เฉพาะข่าวแรง เว้นว่างถ้าไม่ต้องการแท็ก
 
 VIP_MAX_POSTS_PER_DAY = int(env("VIP_MAX_POSTS_PER_DAY", "20"))
@@ -589,16 +592,23 @@ def check_api_key() -> None:
         print(f"  ANTHROPIC_API_KEY รูปแบบถูกต้อง (ยาว {len(key)} ตัวอักษร)")
 
 
-def ai_budget_ok(con: sqlite3.Connection) -> bool:
+def ai_budget_ok(con: sqlite3.Connection, for_news: bool = False) -> bool:
     calls, usd = con.execute("SELECT COUNT(*), COALESCE(SUM(usd),0) FROM ai_calls WHERE ts>?",
                              (day_start(),)).fetchone()
-    return calls < MAX_AI_CALLS_PER_DAY and usd < MAX_USD_PER_DAY
+    if not for_news:
+        return calls < MAX_AI_CALLS_PER_DAY and usd < MAX_USD_PER_DAY
+    per_call = usd / calls if calls else 0.03
+    hour = con.execute("SELECT COUNT(*) FROM ai_calls WHERE ts>? AND posted=1", (time.time() - 3600,)).fetchone()[0]
+    return (calls < MAX_AI_CALLS_PER_DAY - RESERVED_AI_CALLS
+            and usd < MAX_USD_PER_DAY - RESERVED_AI_CALLS * per_call
+            and hour < MAX_NEWS_AI_PER_HOUR)
 
 
-def ai_json(con: sqlite3.Connection, system: str, user: str, schema: dict, max_tokens: int = 4000) -> dict | None:
+def ai_json(con: sqlite3.Connection, system: str, user: str, schema: dict, max_tokens: int = 4000,
+            for_news: bool = False) -> dict | None:
     """เรียก AI ครั้งเดียว คืนค่า dict ตาม schema (หรือ None ถ้าล้มเหลว/งบหมด)"""
     global _client
-    if not ai_budget_ok(con):
+    if not ai_budget_ok(con, for_news):
         print("  - ครบงบ AI วันนี้")
         return None
     import anthropic
@@ -633,7 +643,8 @@ def ai_json(con: sqlite3.Connection, system: str, user: str, schema: dict, max_t
              (getattr(u, "cache_read_input_tokens", 0) or 0)
     p_in, p_out = PRICES.get(MODEL, PRICES["claude-opus-5-5"])
     usd = in_tok / 1e6 * p_in + u.output_tokens / 1e6 * p_out
-    con.execute("INSERT INTO ai_calls VALUES (?,?,?,?,?,?)", (time.time(), MODEL, in_tok, u.output_tokens, usd, 0))
+    con.execute("INSERT INTO ai_calls VALUES (?,?,?,?,?,?)",
+                (time.time(), MODEL, in_tok, u.output_tokens, usd, 1 if for_news else 0))
     con.commit()
     print(f"    AI ใช้ {in_tok}+{u.output_tokens} tokens ≈ ${usd:.4f}")
 
@@ -932,14 +943,15 @@ def do_news(con: sqlite3.Connection, dry_run: bool) -> None:
     print(f"[{datetime.now(BKK):%H:%M}] ข่าวผ่านเกณฑ์ {len(fresh)} ข่าว")
     for item in fresh:
         if not in_hours(VIP_ACTIVE_HOURS) or room_posts_today(con, "vip") >= VIP_MAX_POSTS_PER_DAY \
-                or not ai_budget_ok(con):
-            print(f"  - ข้าม (นอกเวลา/ครบโควตา/ครบงบ): {item.title[:70]}")
+                or not ai_budget_ok(con, for_news=True):
+            print(f"  - ข้าม (นอกเวลา/ครบโควตา/ครบงบชั่วโมงนี้): {item.title[:70]}")
             remember(item, con, "skipped")
             continue
         print(f"  > [{item.score}] {item.source}: {item.title[:80]}")
         pub = item.published.astimezone(BKK).strftime("%Y-%m-%d %H:%M") if item.published else "-"
         a = ai_json(con, NEWS_PROMPT, f"สำนักข่าว: {item.source}\nเวลา (ไทย): {pub}\nหัวข่าว: {item.title}\n"
-                                      f"เนื้อหาย่อ: {item.summary[:1500] or '-'}\nลิงก์: {item.link}", NEWS_SCHEMA)
+                                      f"เนื้อหาย่อ: {item.summary[:1500] or '-'}\nลิงก์: {item.link}", NEWS_SCHEMA,
+                    for_news=True)
         if not a or not a["should_post"]:
             remember(item, con, "ai_rejected")
             con.commit()
