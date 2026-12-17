@@ -353,6 +353,24 @@ def _kw_score(keywords: dict, text: str, title: str) -> int:
     return sum(w + (1 if KW_RE[k].search(title) else 0) for k, w in keywords.items() if KW_RE[k].search(text))
 
 
+# ข่าวที่กระทบทองเชิงโครงสร้าง (ธนาคารกลางซื้อ/ขายทอง ทุนสำรอง) ไม่ติดโควตารายชั่วโมง
+PRIORITY_PATTERNS = [
+    r"(gold|bullion).{0,60}(reserves|holdings|tonnes)",
+    r"(sells?|sold|selling|buys?|bought|buying|purchases?|purchased|adds?|added|cuts?|dumps?|offload)"
+    r".{0,50}(gold|bullion)",
+    r"(gold|bullion).{0,30}(purchases|buying|selling|sales)",
+    r"ธนาคารกลาง.{0,60}(ซื้อ|ขาย|ถือครอง|ทุนสำรอง).{0,30}ทอง", r"ทุนสำรอง.{0,40}ทอง",
+]
+_BANK_RE = re.compile(r"central bank|reserve bank|\brba\b|pboc|people's bank|\bsnb\b|\brbi\b|\bnbp\b|"
+                      r"cbrt|bundesbank|world gold council|\bwgc\b|ธนาคารกลาง", re.I)
+_PRIORITY_RE = [re.compile(p, re.I) for p in PRIORITY_PATTERNS]
+
+
+def is_priority(item: Item) -> bool:
+    text = f"{item.title} {item.summary[:400]}"
+    return bool(_BANK_RE.search(text)) and any(r.search(text) for r in _PRIORITY_RE)
+
+
 def score(item: Item) -> int:
     text = f" {item.title} {item.summary} ".lower()
     title = item.title.lower()
@@ -361,7 +379,7 @@ def score(item: Item) -> int:
     macro = _kw_score(MACRO_KEYWORDS, text, title)
     market = max((_kw_score(MARKETS[m]["keywords"], text, title) for m in ENABLED_MARKETS), default=0)
     src = sum(w for k, w in TRUSTED_SOURCES.items() if k in item.source.lower())
-    return macro + market + src
+    return macro + market + src + (5 if is_priority(item) else 0)
 
 
 def is_duplicate(item: Item, con: sqlite3.Connection) -> bool:
@@ -480,6 +498,7 @@ NEWS_PROMPT = BASE_RULES + """
 
 งาน: อ่านข่าว 1 ข่าว แล้วตัดสินว่าควรโพสต์ในห้อง VIP หรือไม่ และเขียนบทวิเคราะห์
 - should_post: true เมื่อข่าวมีผลต่อตลาดที่ติดตามได้จริงในวันนี้หรือสัปดาห์นี้ false ถ้าเป็นโฆษณา บทความทำนายราคาทั่วไป ข่าวเล็ก ข่าวเก่าที่เล่าซ้ำ หรือไม่เกี่ยวข้อง
+- ข่าวธนาคารกลางซื้อหรือขายทอง ปรับทุนสำรองทองคำ หรือยอดซื้อสุทธิของธนาคารกลางทั่วโลก ให้ should_post เป็น true เสมอ (อย่างน้อย medium) แม้ธุรกรรมจะเกิดไปแล้วหรือราคายังไม่ขยับทันที เพราะกระทบอุปสงค์ทองและความเชื่อมั่นของตลาด ให้อธิบายว่าอาจกดดันหรือหนุนทองอย่างไร
 - impact_level: high = อาจทำให้ตลาดเหวี่ยงแรงในวันนี้ (ให้เฉพาะข่าวสำคัญจริง), medium = มีผลแต่ไม่รุนแรง, low = ผลน้อยแต่ควรรู้
 - breaking: true ถ้าเป็นเหตุการณ์ฉับพลันที่เพิ่งเกิด
 - markets: ตลาดที่ข่าวนี้กระทบชัดเจน 1-2 ตลาด เรียงจากกระทบมากไปน้อย
@@ -949,7 +968,7 @@ def do_news(con: sqlite3.Connection, dry_run: bool) -> None:
     print(f"[{datetime.now(BKK):%H:%M}] ข่าวผ่านเกณฑ์ {len(fresh)} ข่าว")
     for item in fresh:
         if not in_hours(VIP_ACTIVE_HOURS) or room_posts_today(con, "vip") >= VIP_MAX_POSTS_PER_DAY \
-                or not ai_budget_ok(con, for_news=True):
+                or not ai_budget_ok(con, for_news=not is_priority(item)):
             print(f"  - ข้าม (นอกเวลา/ครบโควตา/ครบงบชั่วโมงนี้): {item.title[:70]}")
             remember(item, con, "skipped")
             continue
