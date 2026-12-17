@@ -991,6 +991,28 @@ def do_news(con: sqlite3.Connection, dry_run: bool) -> None:
                                                  a["free_summary_th"], a, vip_ts, a["impact_level"]), vip_ts, high)
 
 
+def post_one(con: sqlite3.Connection, dry_run: bool) -> None:
+    """โพสต์ข่าวที่สั่งเอง ทั้งห้อง VIP (บทวิเคราะห์เต็ม) และห้องฟรี (แบบสั้น) ทันที"""
+    item = Item(title=env("POST_TITLE", ""), link=env("POST_LINK", ""), source=env("POST_SOURCE", "") or "ข่าว",
+                summary=env("POST_SUMMARY", ""), published=None)
+    if not item.title:
+        print("! ไม่มีหัวข่าว")
+        return
+    a = ai_json(con, NEWS_PROMPT + "\nข่าวนี้แอดมินสั่งให้โพสต์ ให้ should_post เป็น true และเขียนบทวิเคราะห์ครบทุกช่อง",
+                f"สำนักข่าว: {item.source}\nหัวข่าว: {item.title}\nเนื้อหาย่อ: {item.summary[:3000] or '-'}\n"
+                f"ลิงก์: {item.link or '-'}", NEWS_SCHEMA)
+    if not a:
+        print("! AI วิเคราะห์ไม่สำเร็จ")
+        sys.exit(1)
+    vip_ts = time.time()
+    high = a["impact_level"] == "high"
+    if not send(con, "vip", "news", vip_news_embed(a, item), high, dry_run):
+        sys.exit(1)
+    if target("free"):
+        send(con, "free", "news", free_embed(f"{a['headline_emoji']} {a['headline_th']}", a["free_summary_th"],
+                                             a, vip_ts, a["impact_level"]), high, dry_run)
+
+
 def do_free_queue(con: sqlite3.Connection, dry_run: bool) -> None:
     if not target("free") and not dry_run:
         return
@@ -1056,7 +1078,13 @@ def main() -> None:
     ap.add_argument("--test-webhook", action="store_true")
     ap.add_argument("--test-calendar", action="store_true")
     ap.add_argument("--test-ai", action="store_true")
+    ap.add_argument("--post-one", action="store_true", help="วิเคราะห์และโพสต์ข่าว 1 ข่าวจาก POST_TITLE/POST_SUMMARY")
     args = ap.parse_args()
+
+    if args.post_one:
+        check_api_key()
+        post_one(db(), args.dry_run)
+        return
 
     if args.test_ai:
         check_api_key()
